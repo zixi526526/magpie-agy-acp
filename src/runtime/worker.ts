@@ -1493,7 +1493,7 @@ export class AgySessionWorker {
       const dbSteps = await this.usage.readUnseenStepsWithRetry(
         this.account,
         this.nativeSessionId,
-        3,
+        6,
         25,
         { isClosed: () => this._state === "CLOSED" },
       );
@@ -1758,8 +1758,7 @@ export class AgySessionWorker {
       }
     }
 
-    // The prompt result states the turn's exact usage; the step rows are only a
-    // fallback for a turn that reported none (a refusal, an empty answer).
+    // The prompt total may cover several calls; the tracker reconciles tool rows.
     const acpUsage = usageFromAcpPromptResult(result?.usage);
     const promptUsage: TokenUsageSummary = acpUsage
       ? this.usage.settlePromptTurnFromAcp(

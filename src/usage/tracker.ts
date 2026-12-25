@@ -67,6 +67,9 @@ const MAX_ABSORBED_PENDING = 16;
 export class StepUsageTracker {
   private lastReportedStepIdx = -1;
   private stepCountInPrompt = 1;
+  // Rows consumed by tool batches count toward this prompt's WAL coverage.
+  private rowsInPrompt = 0;
+  private batchesWithUsage = 0;
   private unreported: TokenUsageSummary = emptyUsage();
   /** Usage this turn already handed the caller, from a tool-batch settlement. */
   private turnReported: TokenUsageSummary = emptyUsage();
@@ -119,6 +122,7 @@ export class StepUsageTracker {
       reported = unseen.slice(absorbed);
     }
     this.lastReportedStepIdx = unseen[unseen.length - 1]!.idx;
+    this.rowsInPrompt += reported.length;
     return reported;
   }
 
@@ -171,49 +175,43 @@ export class StepUsageTracker {
   /** Records usage a tool batch already reported this turn. */
   noteTurnReported(usage: TokenUsageSummary): void {
     addUsage(this.turnReported, usage);
+    if (usage.inputTokens + usage.cacheReadInputTokens + usage.cacheCreationInputTokens > 0)
+      this.batchesWithUsage++;
+  }
+
+  private resetPromptCounters(): void {
+    this.stepCountInPrompt = 1;
+    this.turnReported = emptyUsage();
+    this.rowsInPrompt = 0;
+    this.batchesWithUsage = 0;
   }
 
   /**
-   * Settles a prompt whose exact usage the protocol reported.
-   *
-   * The prompt result covers the whole turn, tool steps included, so what the
-   * batches already reported is subtracted rather than reported twice. The step
-   * rows are then skipped outright: a row that lands after the prompt finished
-   * used to be read as the next turn's work, which is how a prompt's usage was
-   * reported twice.
+   * The ACP total spans the entire tool loop. Subtracting complete batches
+   * gives one step. With gaps, only a complete ledger identifies the last
+   * step. Otherwise return unknown so Pi estimates instead of compacting on
+   * a multi-step total. Never charge a late row to the next prompt.
    */
   settlePromptTurnFromAcp(
     account: AccountDescriptor,
     nativeSessionId: string,
     usage: TokenUsageSummary,
   ): TokenUsageSummary {
-    const settled = subtractUsage(usage, this.turnReported);
-    this.turnReported = emptyUsage();
-    const steps = this.stepCountInPrompt;
-    this.stepCountInPrompt = 1;
-    const landed = this.skipUnseenSteps(account, nativeSessionId);
+    const rows = this.readUnseenStepsSync(account, nativeSessionId);
+    const pending = Math.max(0, this.stepCountInPrompt - this.rowsInPrompt);
     this.absorbedPending = Math.min(
       MAX_ABSORBED_PENDING,
-      this.absorbedPending + Math.max(0, steps - landed),
+      this.absorbedPending + pending,
     );
+    let settled = subtractUsage(usage, this.turnReported);
+    if (this.batchesWithUsage < this.stepCountInPrompt - 1 ||
+        this.rowsInPrompt > this.stepCountInPrompt) {
+      settled = pending === 0 && rows.length > 0
+        ? settleStepUsage(undefined, 1, rows)
+        : emptyUsage();
+    }
+    this.resetPromptCounters();
     return settled;
-  }
-
-  /**
-   * Moves the cursor past `agy`'s rows without reporting them, and says how many
-   * rows that covered: the prompt result paid for the steps whose rows are still
-   * on their way as well, and those are counted in `absorbedPending`.
-   */
-  private skipUnseenSteps(
-    account: AccountDescriptor,
-    nativeSessionId: string,
-  ): number {
-    if (!nativeSessionId) return 0;
-    const steps = readConversationStepUsages(account, nativeSessionId);
-    const unseen = steps.filter((s) => s.idx > this.lastReportedStepIdx);
-    if (unseen.length === 0) return 0;
-    this.lastReportedStepIdx = unseen[unseen.length - 1]!.idx;
-    return unseen.length;
   }
 
   /**
@@ -231,8 +229,7 @@ export class StepUsageTracker {
       this.stepCountInPrompt,
       unseen.length > 0 ? unseen : undefined,
     );
-    this.stepCountInPrompt = 1;
-    this.turnReported = emptyUsage();
+    this.resetPromptCounters();
     return settled;
   }
 
@@ -252,8 +249,7 @@ export class StepUsageTracker {
         this.stepCountInPrompt,
         unseen.length > 0 ? unseen : undefined,
       );
-      this.stepCountInPrompt = 1;
-      this.turnReported = emptyUsage();
+      this.resetPromptCounters();
       this.bankUnreported(settled);
     } catch {}
   }
