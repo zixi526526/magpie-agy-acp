@@ -39,6 +39,7 @@ import {
 } from "./ledger";
 import {
   planColdHistoryRender,
+  pagyPrompt,
   renderMessagesToPrompt,
   requestHasImages,
   splitPriorAndCurrent,
@@ -1088,11 +1089,12 @@ export class SessionCoordinator {
 
       const promptParts = worker.systemHistorySeedApplied
         ? renderMessagesToPrompt(coldPlan.tailPriorMessages, currentMessages, {
+            pagy: pagyPrompt(req.system),
             priorSeededInSystem: true,
             imageSourceMessages: priorMessages,
             cloakUser: cloakPrompts,
           })
-        : renderMessagesToPrompt(priorMessages, currentMessages, { cloakUser: cloakPrompts });
+        : renderMessagesToPrompt(priorMessages, currentMessages, { cloakUser: cloakPrompts, pagy: pagyPrompt(req.system) });
       appendToolChoiceReminder(promptParts, req);
 
       if (worker.effectiveSystemPrompt && !worker.appendSystemSupported) {
@@ -1183,6 +1185,7 @@ export class SessionCoordinator {
       const prefixLen = matchedPrefixLength ?? worker.committedMessages.length;
       const deltaMessages = req.messages.slice(prefixLen);
       const promptParts = renderMessagesToPrompt([], deltaMessages, {
+        pagy: pagyPrompt(req.system),
         cloakUser: cloakEnabled(options?.providerOptions, this.providerOptions),
       });
       appendToolChoiceReminder(promptParts, req);
@@ -1475,11 +1478,12 @@ export class SessionCoordinator {
 
       const promptParts = worker.systemHistorySeedApplied
         ? renderMessagesToPrompt(coldPlan.tailPriorMessages, currentMessages, {
+            pagy: pagyPrompt(req.system),
             priorSeededInSystem: true,
             imageSourceMessages: priorMessages,
             cloakUser: cloakPrompts,
           })
-        : renderMessagesToPrompt(priorMessages, currentMessages, { cloakUser: cloakPrompts });
+        : renderMessagesToPrompt(priorMessages, currentMessages, { cloakUser: cloakPrompts, pagy: pagyPrompt(req.system) });
       appendToolChoiceReminder(promptParts, req);
       if (worker.effectiveSystemPrompt && !worker.appendSystemSupported) {
         unshiftSystemInstructions(promptParts, worker.effectiveSystemPrompt);

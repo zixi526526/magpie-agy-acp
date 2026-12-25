@@ -1,0 +1,46 @@
+schema_version: 1
+
+integration:
+  name: t3-magpie
+  primary_chain: t3 -> pi-magpie -> pi-rpc -> magpie -> magpie-agy-acp -> agy-acp
+  secondary_chain: t3 -> agy -> magpie -> magpie-agy-acp -> agy-acp
+  upstream_repository: sidkang/agy-acp
+  fork_repository: zixi526526/magpie-agy-acp
+  upstream_base_tag: v0.1.12
+  upstream_base_commit: 779533d958f7ef954314dfc5ce0c388491b3014f
+
+tested_versions:
+  magpie: "0.1.7576"
+  pi: "1.11.0"
+  agy: "1.6.4"
+  agy_acp: "0.1.12"
+  bun: "1.5.0"
+
+providers:
+  t3_global_default: codex
+  primary: pi_pagy_1
+  secondary: antigravity_magpie
+
+context:
+  advertised_tokens: 512000
+  verified_tokens: 258702
+  pi_prompt_bytes: 147456
+
+deployment:
+  preserve_credentials: true
+  preserve_t3_default: true
+  preserve_legacy_rescue_patches: true
+  plugin_auto_update: false
+  plugin_target: "~/.config/magpie/plugins/node_modules/magpie-agy-acp"
+  launcher_target: "~/.local/share/magpie-t3/bin"
+  state_dir: "~/.local/state/magpie-t3"
+  legacy_rescue_dir: "~/.local/share/magpie-t3/patches"
+
+validation:
+  unit_tests: true
+  typecheck: true
+  release_gate: true
+  launcher_matrix: true
+  isolated_deploy_rollback: true
+  isolated_upgrade_check: true
+  live_smoke: true

@@ -58,7 +58,7 @@ import {
   TurnContext,
 } from "../src/runtime/turn-context";
 import { StepUsageTracker } from "../src/usage/tracker";
-import { usageFromAcpPromptResult } from "../src/usage/step-usage";
+import { settleStepUsage, usageFromAcpPromptResult } from "../src/usage/step-usage";
 import { GlobalScheduler } from "../src/runtime/scheduler";
 import { AgySessionWorker, type ModelSelection } from "../src/runtime/worker";
 import { SessionCoordinator } from "../src/sessions/coordinator";
@@ -1411,6 +1411,16 @@ describe("Phase 3: inline image fitting & broker/prompt-render wiring", () => {
     });
   });
 
+  test("pagy preserves a large UTF-8 turn and rejects excess bytes without forcing compaction", () => {
+    const text = "a".repeat(144 * 1024 - 4) + "🧪";
+    const render = (body: string) => renderMessagesToPrompt([], [
+      { role: "user", content: [{ type: "text", text: body }] },
+    ], { pagy: true });
+    expect(render(text)).toEqual([{ type: "text", text }]);
+    expect(() => render(text + "x")).toThrow("single turn exceeds 144 KiB");
+    expect(() => render("<conversation>" + text + "</conversation>")).toThrow("Split the message");
+  });
+
   test("an oversized raw turn is refused, not clipped; a framed compaction is trimmed", () => {
     // Clipping the middle of the caller's own text loses instructions the model
     // then never receives, while the ledger records the whole request and later
@@ -1682,6 +1692,43 @@ describe("Phase 3: ARCH-2 TurnContext, StepUsageTracker, worker.pin(), scheduler
     await expect(q3.next()).rejects.toThrow("boom");
     expect(AsyncEventQueue).toBeDefined();
   });
+
+  for (const mode of ["complete", "missing", "late", "mixed"] as const) {
+    test("Pi gets only the final step of a 13-step prompt: " + mode, async () => {
+      const dir = makeTempDir("agy-step-context-");
+      await withConversationsDir(dir, () => {
+        const acct = makeAccount("context");
+        const id = "test-ledger";
+        const db = new Database(path.join(dir, id + ".db"));
+        db.run("PRAGMA journal_mode = WAL;");
+        db.run("CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);");
+        const write = (idx: number) => db.run("INSERT INTO gen_metadata VALUES (?,?)", [
+          idx, encodeGenMetadataBlob({ input: 4000, read: 70000 + idx, output: 20 })]);
+        const tracker = new StepUsageTracker();
+        try {
+          for (let i = 0; i < 12; i++) {
+            tracker.incrementPromptStepCount();
+            if (mode === "complete" || (mode === "mixed" && i < 6)) {
+              write(i);
+              const rows = tracker.readUnseenStepsSync(acct, id);
+              tracker.noteTurnReported(settleStepUsage(undefined, 1, rows));
+            } else tracker.noteTurnReported(USAGE_ZERO);
+          }
+          const first = mode === "complete" ? 12 : mode === "mixed" ? 6 : 0;
+          if (mode !== "missing") for (let i = first; i <= 12; i++) write(i);
+          const result = tracker.settlePromptTurnFromAcp(acct, id, {
+            ...USAGE_ZERO, inputTokens: 52000, cacheReadInputTokens: 910078, outputTokens: 260,
+          });
+          expect(result).toEqual(mode === "missing" ? USAGE_ZERO : {
+            ...USAGE_ZERO, inputTokens: 4000, cacheReadInputTokens: 70012, outputTokens: 20,
+          });
+          if (mode === "missing") for (let i = 0; i <= 12; i++) write(i);
+          write(13);
+          expect(tracker.readUnseenStepsSync(acct, id).map(x => x.idx)).toEqual([13]);
+        } finally { db.close(); }
+      });
+    });
+  }
 
   test("a step row that lands after the prompt result is not read as the next turn's work", async () => {
     const convDir = makeTempDir("agy-tracker-late-wal-");

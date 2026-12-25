@@ -1053,4 +1053,59 @@ describe("still-running relay", () => {
     // Taking them empties the shelf.
     expect(bridge.broker.takeStrandedResults()).toHaveLength(0)
   })
+
+  test("deduplicates required arrays and aliases agy-reserved top-level toolSummary round-trip", async () => {
+    const bridge = startBridge({ relayAfterMs: 5_000 })
+    const tools = bridge.broker.setTools([
+      {
+        name: "run_command",
+        inputSchema: {
+          type: "object",
+          properties: {
+            CommandLine: { type: "string" },
+            toolSummary: { type: "string", description: "Short summary" },
+          },
+          required: ["CommandLine", "toolSummary", "toolSummary"],
+        },
+      },
+      {
+        name: "collision_tool",
+        inputSchema: {
+          type: "object",
+          properties: {
+            _magpie_toolSummary: { type: "string" },
+            toolSummary: { type: "string" },
+          },
+          required: ["_magpie_toolSummary", "toolSummary"],
+        },
+      },
+    ])
+
+    const runCmd = tools.find((t) => t.originalName === "run_command")!
+    expect(runCmd.toolSummaryAlias).toBe("_magpie_toolSummary")
+    expect(runCmd.requiresToolSummary).toBe(true)
+    expect((runCmd.inputSchema.properties as Record<string, unknown>).toolSummary).toBeUndefined()
+    expect((runCmd.inputSchema.properties as Record<string, unknown>)._magpie_toolSummary).toBeDefined()
+    expect(runCmd.inputSchema.required).toEqual(["CommandLine", "_magpie_toolSummary"])
+
+    const col = tools.find((t) => t.originalName === "collision_tool")!
+    expect(col.toolSummaryAlias).toBe("_magpie_toolSummary_1")
+    expect(col.inputSchema.required).toEqual(["_magpie_toolSummary", "_magpie_toolSummary_1"])
+
+    bridge.broker.openTurnWindow()
+    const pending = callTool(
+      bridge.url,
+      "run_command",
+      { CommandLine: "uname -n", _magpie_toolSummary: "Check hostname" },
+      12,
+    )
+    const exposed = await waitFor(() => bridge.batches[0]?.[0])
+    expect(exposed!.input).toEqual({ CommandLine: "uname -n", toolSummary: "Check hostname" })
+
+    bridge.broker.deliverToolResults([
+      { toolUseId: exposed!.id, isError: false, content: [{ type: "text", text: "test-host" }] },
+    ])
+    const body = await readBody(await pending)
+    expect((body.result as any).content[0].text).toBe("test-host")
+  })
 })

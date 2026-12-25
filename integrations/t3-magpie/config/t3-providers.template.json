@@ -1,0 +1,40 @@
+{
+  "$comment": "Non-sensitive T3 Code provider configuration template. Keep Codex as global default; do not commit real keys or local user paths.",
+  "defaultModelSelection": {
+    "instanceId": "codex",
+    "model": "<YOUR_DEFAULT_CODEX_MODEL>"
+  },
+  "providerInstances": {
+    "codex": {
+      "driver": "codex",
+      "enabled": true
+    },
+    "pi_pagy_1": {
+      "driver": "pi",
+      "displayName": "pagy-1",
+      "enabled": true,
+      "usageAccess": "denied",
+      "config": {
+        "binaryPath": "~/.local/share/magpie-t3/bin/pi-magpie"
+      }
+    },
+    "antigravity_magpie": {
+      "driver": "antigravity",
+      "displayName": "Antigravity (Magpie Pool)",
+      "environment": [
+        {
+          "name": "GOOGLE_GEMINI_BASE_URL",
+          "value": "http://127.0.0.1:3425",
+          "sensitive": false
+        }
+      ],
+      "enabled": true,
+      "usageAccess": "denied",
+      "config": {
+        "authMethod": "gemini-api-key",
+        "apiKey": "magpie-placeholder",
+        "binaryPath": "~/.local/share/magpie-t3/bin/agy"
+      }
+    }
+  }
+}

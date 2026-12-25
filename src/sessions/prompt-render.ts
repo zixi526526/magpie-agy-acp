@@ -369,7 +369,16 @@ export function planColdHistoryRender(
   };
 }
 
+// Only the local Pi launcher opts in. On agy 1.6.4 a 160,000-byte probe
+// preserved all markers; a 300,000-byte probe silently lost its tail.
+// Keep replay/history budgets conservative and respect explicit limits.
+export function pagyPrompt(system: string): boolean {
+  return !process.env.AGY_BRIDGE_MAX_PROMPT_BYTES &&
+    system.includes("You are a coding assistant running in Pi through Magpie.");
+}
+
 export interface RenderPromptOptions {
+  pagy?: boolean;
   priorSeededInSystem?: boolean;
   imageSourceMessages?: NormalizedMessage[];
   /** Rewrite the two Codex lines in user-authored text (never in tool results). */
@@ -417,7 +426,17 @@ export function renderMessagesToPrompt(
   const currentBytes = utf8Bytes(turnText + prefillText);
   let historyText = "";
 
-  if (priorMessages.length === 0 && currentBytes > MAX_PROMPT_BYTES) {
+  // A single oversized user message survives conversation compaction.
+  // Give Pi a non-overflow error instead of making it summarize and retry.
+  const limit = opts?.pagy ? 144 * 1024 : MAX_PROMPT_BYTES;
+  if (opts?.pagy && utf8Bytes((turnText + prefillText).trim()) > limit) {
+    throw new BridgeHttpError(
+      400,
+      "invalid_request_error",
+      "Pi via Magpie: single turn exceeds 144 KiB of UTF-8 text. Split the message or read the material from a file in parts.",
+    );
+  }
+  if (!opts?.pagy && priorMessages.length === 0 && currentBytes > limit) {
     const truncateMarker = "\n...[truncated middle for prompt budget]...\n";
     const openMatch = /<conversation[^>]*>/i.exec(turnText);
     const closeMatch = /<\/conversation>/i.exec(turnText);

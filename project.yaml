@@ -1,0 +1,51 @@
+id: magpie-agy-acp
+purpose: Maintain the magpie-agy-acp plugin fork, general upstreamable fixes, and T3/Pi/Magpie integration tooling.
+owns:
+  - magpie-agy-acp.plugin-and-t3-integration
+content_roots: []
+state: []
+acceptance:
+  - Run integrations/t3-magpie/scripts/test-all.sh for isolated Bun typecheck, plugin unit tests, release gate, and Python launcher/deploy/rollback/upgrade tests.
+  - Keep Codex as T3 global default and preserve existing local rescue patches until independently retired.
+evidence_ceiling:
+  - Offline suites verify plugin code, TypeScript types, package hygiene, launchers, atomic deploy/rollback in isolated HOME, and local bare-repo upgrade checks.
+  - Live gateway reload, quota-aware multi-account routing, and real Pi RPC end-to-end turns require verification against an active local Magpie gateway.
+side_effects:
+  - type: installed-copy
+    identity:
+      path: ~/.local/share/magpie-t3/bin/pi-magpie
+  - type: installed-copy
+    identity:
+      path: ~/.local/share/magpie-t3/bin/agy
+  - type: state-dir
+    identity:
+      path: ~/.local/state/magpie-t3
+  - type: state-dir
+    identity:
+      path: ~/.config/magpie/plugins/node_modules/magpie-agy-acp
+commands:
+  - name: test
+    entry: integrations/t3-magpie/scripts/test-all.sh
+    args: []
+    effect: Run offline Bun and Python verification suites using temporary directories only.
+  - name: doctor
+    entry: integrations/t3-magpie/scripts/doctor.py
+    args: []
+    effect: Read-only inspection of installed plugin files, launchers, state, and non-sensitive config posture.
+  - name: deploy
+    entry: integrations/t3-magpie/scripts/deploy.py
+    args:
+      - --dry-run
+    effect: Preview atomic deployment of launchers and plugin files without touching credentials or defaults.
+  - name: rollback
+    entry: integrations/t3-magpie/scripts/rollback.py
+    args:
+      - --list
+    effect: List recorded deployment backups available for SHA-256 verified rollback.
+  - name: upgrade-check
+    entry: integrations/t3-magpie/scripts/upgrade.py
+    args:
+      - --check
+    effect: Read-only comparison between fork HEAD and upstream tracking ref.
+provides: []
+consumes: []

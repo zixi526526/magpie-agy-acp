@@ -989,6 +989,32 @@ describe("AgySessionWorker diagnostics integration", () => {
     }
   });
 
+  for (const real of [false, true]) {
+    test("agy 1.6 split terminal 429 needs current log evidence: " + real, async () => {
+      const ws = makeTempDir("worker-final-429-");
+      const notice = "\n⚠ RESOURCE_EXHAUSTED (code 429): Resource has been exhausted (e.g. check quota).\n";
+      const worker = new AgySessionWorker(account, "terminal-429-" + real, mcpServer, {
+        workspaceDir: ws,
+        spawnFn: () => createScriptedFakeAcpChild(ws, (ctx) => {
+          if (real) writeUpstreamRetryEvidence(ws);
+          for (const text of [notice.slice(0, 18), notice.slice(18)]) {
+            ctx.emitUpdate({sessionId: NATIVE_SESSION_ID, update: {
+              sessionUpdate: "agent_message_chunk", content: { text },
+            }});
+          }
+          ctx.finishTurn();
+        }),
+      });
+      try {
+        await worker.start();
+        const events = await runTurn(worker, "test");
+        const answer = events.map(e => e.type === "text_delta" ? e.text : "").join("");
+        expect(answer).toBe(real ? "" : notice);
+        expect(events.some(e => e.type === "error" && e.status === 429)).toBe(real);
+      } finally { await worker.close("done"); }
+    });
+  }
+
   test("ends a turn that only spins through agy retry notices, without leaking them as text", async () => {
     const ws = makeTempDir("worker-retry-storm-");
     const worker = new AgySessionWorker(account, "diag-sess-storm", mcpServer, {

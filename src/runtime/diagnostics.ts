@@ -144,6 +144,8 @@ export const CREDIT_STOPPED_FAILURE_MESSAGE =
  * forwards the other two to the agent as if the model had written them.
  */
 export const AGENT_TERMINAL_MARKERS: ReadonlyArray<string> = [
+  // agy 1.6.3 final refusal. Worker requires matching turn log evidence.
+  "\n⚠ RESOURCE_EXHAUSTED (code 429): Resource has been exhausted (e.g. check quota).\n",
   "\n⚠ Agent execution terminated due to error.\n",
   "\n⚠ There was a network issue connecting to the server, please try again.\n",
   "\n⚠ Your AI credits balance is too low to continue.\n",
