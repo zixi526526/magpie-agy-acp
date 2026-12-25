@@ -1,0 +1,23 @@
+{
+  "$comment": "Non-sensitive Magpie plugin options template for provider ID agy-acp. Keep account_failover and minimal_agent disabled unless explicitly evaluated.",
+  "pluginOptions": {
+    "agy-acp": {
+      "quota_routing": true,
+      "account_failover": false,
+      "cloak_prompts": true,
+      "minimal_agent": false,
+      "expose_thinking": true
+    }
+  },
+  "modelCompacts": {
+    "agy-acp/*": 500000
+  },
+  "providerContexts": {
+    "agy-acp": {
+      "*": 512000
+    }
+  },
+  "pluginAutoUpdate": {
+    "magpie-agy-acp": "off"
+  }
+}

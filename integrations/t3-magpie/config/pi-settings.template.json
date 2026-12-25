@@ -1,0 +1,5 @@
+{
+  "$comment": "Non-sensitive Pi agent defaults template (~/.pi/agent/settings.json). Never commit auth.json or gateway keys.",
+  "defaultProvider": "magpie",
+  "defaultModel": "agy-acp/gemini-helium"
+}

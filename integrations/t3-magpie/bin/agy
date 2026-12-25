@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+GATEWAY_KEY_FILE="${MAGPIE_GATEWAY_KEY_FILE:-$HOME/.config/magpie/t3-gateway-key.txt}"
+
+export GOOGLE_GEMINI_BASE_URL="${GOOGLE_GEMINI_BASE_URL:-http://127.0.0.1:3425}"
+export NO_PROXY="${NO_PROXY:+$NO_PROXY,}127.0.0.1,localhost,::1"
+export no_proxy="${no_proxy:+$no_proxy,}127.0.0.1,localhost,::1"
+
+if [[ -z "${GEMINI_API_KEY:-}" || "${GEMINI_API_KEY:-}" == "magpie-placeholder" ]]; then
+  if [[ -f "$GATEWAY_KEY_FILE" ]]; then
+    _magpie_key=""
+    IFS= read -r _magpie_key < "$GATEWAY_KEY_FILE" || true
+    _magpie_key="${_magpie_key%$'\r'}"
+    if [[ -n "$_magpie_key" ]]; then
+      export GEMINI_API_KEY="$_magpie_key"
+    fi
+    unset _magpie_key
+  fi
+fi
+
+exec "$HOME/.local/bin/agy" "$@"

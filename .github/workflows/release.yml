@@ -23,9 +23,10 @@
 # archives, and passing more than one to npm or gh changes their behavior.
 name: release
 
+# Fork isolation note: automatic tag triggers are disabled and every job is
+# gated to `sidkang/agy-acp` so fork tags or manual dispatches can never
+# publish to npm or create unintended upstream-style releases.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -40,6 +41,7 @@ concurrency: release
 
 jobs:
   verify:
+    if: github.repository == 'sidkang/agy-acp'
     runs-on: ubuntu-latest
     outputs:
       # Empty for a dry run: the jobs that publish key off this, never off the
@@ -126,7 +128,7 @@ jobs:
 
   github-release:
     needs: verify
-    if: needs.verify.outputs.release_tag != ''
+    if: github.repository == 'sidkang/agy-acp' && needs.verify.outputs.release_tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write # creates the tag's release
@@ -158,7 +160,7 @@ jobs:
 
   npm-publish:
     needs: verify
-    if: needs.verify.outputs.release_tag != ''
+    if: github.repository == 'sidkang/agy-acp' && needs.verify.outputs.release_tag != ''
     runs-on: ubuntu-latest
     permissions:
       id-token: write # npm's OIDC trusted-publishing exchange

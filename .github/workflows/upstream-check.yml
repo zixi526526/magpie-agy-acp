@@ -1,0 +1,29 @@
+name: upstream-check
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  check-upstream:
+    if: github.repository != 'sidkang/agy-acp'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: fetch upstream read-only
+        run: |
+          git remote add upstream https://github.com/sidkang/agy-acp.git
+          git remote set-url --push upstream no_push
+          git fetch upstream --tags
+      - name: compare fork with upstream
+        run: |
+          python3 integrations/t3-magpie/scripts/upgrade.py --check --upstream-ref upstream/main

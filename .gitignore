@@ -5,3 +5,9 @@ dist/
 .DS_Store
 AGENTS.md
 .sandbox/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+

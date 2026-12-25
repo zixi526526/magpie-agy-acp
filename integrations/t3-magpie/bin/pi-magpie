@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export NO_PROXY="${NO_PROXY:+$NO_PROXY,}127.0.0.1,localhost,::1"
+export no_proxy="${no_proxy:+$no_proxy,}127.0.0.1,localhost,::1"
+
+# Use a compact Pi prompt for this Magpie launcher. Keep explicit prompts.
+agent_dir=${PI_CODING_AGENT_DIR:-"$HOME/.pi/agent"}
+provider=magpie
+custom=false
+argv=("$@")
+while (( $# )); do
+  case "$1" in
+    --) break ;;
+    --system-prompt|--system-prompt=*) custom=true; break ;;
+    --agent-dir|--provider)
+      (( $# > 1 )) || break
+      if [[ $1 == --agent-dir ]]; then agent_dir=$2; else provider=$2; fi
+      shift ;;
+    --agent-dir=*) agent_dir=${1#*=} ;;
+    --provider=*) provider=${1#*=} ;;
+  esac
+  shift
+done
+args=()
+if [[ $provider == magpie && $custom == false && ! -f .pi/SYSTEM.md && ! -f "$agent_dir/SYSTEM.md" ]]; then
+  args=(--system-prompt 'You are a coding assistant running in Pi through Magpie. Help users inspect files, run commands and modify code. Follow project instructions. Use the provided tools when needed, read before editing, preserve unrelated changes, verify your work and report results concisely with file paths. Consult the installed Pi documentation when asked about Pi.')
+fi
+exec "$HOME/.local/bin/pi" "${args[@]}" "${argv[@]}"
