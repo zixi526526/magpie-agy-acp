@@ -58,6 +58,14 @@ export interface NormalizedToolDef {
   readonly mcpName: string;
   readonly description: string;
   readonly inputSchema: Record<string, unknown>;
+  /**
+   * Collision-free alias used in `inputSchema` when the caller declares a
+   * top-level `toolSummary` parameter (which `agy` unconditionally injects into
+   * every MCP tool's `required` list and strips before forwarding `tools/call`).
+   */
+  readonly toolSummaryAlias?: string;
+  /** Whether the caller originally declared top-level `toolSummary` as required. */
+  readonly requiresToolSummary?: boolean;
 }
 
 export type ToolChoiceSpec =

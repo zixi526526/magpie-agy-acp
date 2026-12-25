@@ -189,6 +189,7 @@ export class SessionToolBroker {
 
   private normalizedTools: NormalizedToolDef[] = []
   private mcpToOriginal = new Map<string, string>()
+  private toolByMcpName = new Map<string, NormalizedToolDef>()
   private toolChoice: ToolChoiceSpec = { type: "auto" }
   private rejectedNoneCount = 0
   private rejectedChoiceCount = 0
@@ -224,6 +225,7 @@ export class SessionToolBroker {
     const normalized = normalizeToolDefinitions(rawTools)
     this.normalizedTools = normalized.tools
     this.mcpToOriginal = normalized.mcpToOriginal
+    this.toolByMcpName = new Map(normalized.tools.map((tool) => [tool.mcpName, tool]))
     return this.normalizedTools
   }
 
@@ -488,7 +490,21 @@ export class SessionToolBroker {
       }
     }
 
-    const call = this.parkCall(originalName, mcpName, ensureObject(params.arguments))
+    const toolDef = this.toolByMcpName.get(mcpName)
+    const args: Record<string, unknown> = { ...ensureObject(params.arguments) }
+    if (toolDef?.toolSummaryAlias) {
+      if (Object.hasOwn(args, toolDef.toolSummaryAlias)) {
+        args.toolSummary = args[toolDef.toolSummaryAlias]
+        delete args[toolDef.toolSummaryAlias]
+      } else if (
+        toolDef.requiresToolSummary &&
+        (typeof args.toolSummary !== "string" || !args.toolSummary.trim())
+      ) {
+        args.toolSummary = originalName
+      }
+    }
+
+    const call = this.parkCall(originalName, mcpName, args)
     return await this.answerParkedCall(id, call, ctx)
   }
 

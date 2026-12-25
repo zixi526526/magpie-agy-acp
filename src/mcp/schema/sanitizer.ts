@@ -789,10 +789,14 @@ function sanitizeNode(schema: unknown): unknown {
     )
     if (Array.isArray(out.required)) {
       const properties = isObject(out.properties) ? out.properties : {}
-      const filtered = out.required.filter((key) => typeof key === "string" && Object.hasOwn(properties, key))
+      const filtered = [...new Set(out.required.filter((key) => typeof key === "string" && Object.hasOwn(properties, key)))]
       if (filtered.length) out.required = filtered
       else delete out.required
     }
+  } else if (Array.isArray(out.required)) {
+    const deduped = [...new Set(out.required.filter((key): key is string => typeof key === "string"))]
+    if (deduped.length) out.required = deduped
+    else delete out.required
   }
   if (isObject(out.patternProperties)) {
     out.patternProperties = Object.fromEntries(
@@ -884,7 +888,7 @@ function foldRootToObject(root: JsonSchema): JsonSchema {
     // Keep only required keys that survived the fold.
     const properties = out.properties
     if (Array.isArray(out.required)) {
-      const filtered = out.required.filter((key) => typeof key === "string" && Object.hasOwn(properties, key))
+      const filtered = [...new Set(out.required.filter((key) => typeof key === "string" && Object.hasOwn(properties, key)))]
       if (filtered.length) out.required = filtered
       else delete out.required
     }
@@ -992,6 +996,58 @@ export interface NormalizedToolSet {
   originalToMcp: Map<string, string>
 }
 
+const AGY_RESERVED_MCP_PROP = "toolSummary"
+const TOOL_SUMMARY_ALIAS_BASE = "_magpie_toolSummary"
+
+function pickToolSummaryAlias(properties: JsonSchema): string {
+  if (!Object.hasOwn(properties, TOOL_SUMMARY_ALIAS_BASE)) return TOOL_SUMMARY_ALIAS_BASE
+  let index = 1
+  while (Object.hasOwn(properties, `${TOOL_SUMMARY_ALIAS_BASE}_${index}`)) index += 1
+  return `${TOOL_SUMMARY_ALIAS_BASE}_${index}`
+}
+
+/**
+ * `agy` unconditionally injects a top-level `toolSummary` property into every
+ * MCP tool's `properties` and `required` list — crashing its own JSON Schema
+ * 2020-12 validator (`uniqueItems` on `required`) whenever an incoming tool
+ * already lists `toolSummary` as required — and strips `toolSummary` from
+ * `tools/call` arguments before forwarding them to the MCP server.
+ *
+ * Alias any caller-declared top-level `toolSummary` to a collision-free key so
+ * `agy` builds the toolbox cleanly and preserves the model's value; `broker.ts`
+ * restores it to `toolSummary` on `tools/call`.
+ */
+function rewriteReservedToolSummary(schema: JsonSchema): {
+  schema: JsonSchema
+  toolSummaryAlias?: string
+  requiresToolSummary?: boolean
+} {
+  const properties = isObject(schema.properties) ? schema.properties : null
+  const required = Array.isArray(schema.required)
+    ? schema.required.filter((key): key is string => typeof key === "string")
+    : null
+  const hasProp = properties !== null && Object.hasOwn(properties, AGY_RESERVED_MCP_PROP)
+  const hasReq = required !== null && required.includes(AGY_RESERVED_MCP_PROP)
+  if (!hasProp && !hasReq) return { schema }
+
+  const nextProps: JsonSchema = properties ? { ...properties } : {}
+  const alias = pickToolSummaryAlias(nextProps)
+  if (hasProp) {
+    nextProps[alias] = nextProps[AGY_RESERVED_MCP_PROP]
+    delete nextProps[AGY_RESERVED_MCP_PROP]
+  } else {
+    nextProps[alias] = { type: "string", description: "Brief summary of this tool call." }
+  }
+
+  const out: JsonSchema = { ...schema, properties: nextProps }
+  if (required !== null) {
+    const remapped = [...new Set(required.map((key) => (key === AGY_RESERVED_MCP_PROP ? alias : key)))]
+    if (remapped.length) out.required = remapped
+    else delete out.required
+  }
+  return { schema: out, toolSummaryAlias: alias, requiresToolSummary: hasReq }
+}
+
 export function normalizeToolDefinitions(
   rawTools: NormalizedAnthropicRequest["tools"],
 ): NormalizedToolSet {
@@ -1005,10 +1061,18 @@ export function normalizeToolDefinitions(
     if (originalToMcp.has(originalName)) continue
     const mcpName = uniqueMcpToolName(originalName, mcpToOriginal)
     const description = typeof raw.description === "string" ? raw.description : ""
-    const inputSchema = sanitizeToolInputSchema(raw.inputSchema)
+    const sanitized = sanitizeToolInputSchema(raw.inputSchema)
+    const { schema: inputSchema, toolSummaryAlias, requiresToolSummary } = rewriteReservedToolSummary(sanitized)
     mcpToOriginal.set(mcpName, originalName)
     originalToMcp.set(originalName, mcpName)
-    tools.push({ originalName, mcpName, description, inputSchema })
+    const def: NormalizedToolDef = {
+      originalName,
+      mcpName,
+      description,
+      inputSchema,
+      ...(toolSummaryAlias ? { toolSummaryAlias, requiresToolSummary } : {}),
+    }
+    tools.push(def)
   }
 
   return { tools, mcpToOriginal, originalToMcp }
